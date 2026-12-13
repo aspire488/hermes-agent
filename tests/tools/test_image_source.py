@@ -400,6 +400,31 @@ class TestExecReadSafety:
         # Diagnostic surfaced — the user can act on it.
         assert "No such file or directory" in str(excinfo.value)
 
+    @pytest.mark.asyncio
+    async def test_exec_read_uses_posix_path_from_a_windows_host(self, tmp_path, monkeypatch):
+        """On a Windows host ``Path`` is a WindowsPath, so ``str(Path('/hermes/in.png'))`` is
+        ``\\hermes\\in.png``. The read command runs in the Linux sandbox, which must receive the
+        mounted path with forward slashes."""
+        from pathlib import PureWindowsPath
+
+        isrc = _reload(monkeypatch, tmp_path / "hermes")
+        monkeypatch.setattr(isrc, "Path", PureWindowsPath)  # what Path is on a Windows host
+        captured = {}
+
+        def fake_execute(cmd, **kw):
+            captured["cmd"] = cmd
+            return {"returncode": 0, "output": base64.b64encode(PNG).decode()}
+
+        env = SimpleNamespace(
+            execute=fake_execute, host_cwd=r"W:\AI Agents\Input", host_cwd_mount="/hermes/Input")
+        with patch("tools.image_source._get_active_env", return_value=env):
+            res = await isrc._resolve_container_fallback(
+                PureWindowsPath(r"W:\AI Agents\Input\test image.jpg"),
+                isrc.ResolveContext(task_id="t1"), "src")
+        assert res.data == PNG
+        assert "'/hermes/Input/test image.jpg'" in captured["cmd"]
+        assert "\\" not in captured["cmd"].replace("'\\n'", "")
+
 
 class TestSvgNormalization:
     """SVG resolves end-to-end: the resolver passes it through as

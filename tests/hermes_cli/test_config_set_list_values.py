@@ -155,3 +155,13 @@ def test_bare_string_into_list_slot_absent_from_defaults_is_refused(user_home, c
             set_config_value(key, "a,b")
         assert "must be a list" in capsys.readouterr().err
     assert read_raw_config() in (None, {})
+
+
+
+def test_bare_string_into_skills_disabled_is_stored_as_one_item_list(user_home):
+    """A fresh skills.disabled key is list-shaped even before it exists in DEFAULT_CONFIG (#177952)."""
+    from hermes_cli.config import set_config_value, read_raw_config
+
+    set_config_value("skills.disabled", "hm01-skill-two")
+    raw = read_raw_config()
+    assert raw["skills"]["disabled"] == ["hm01-skill-two"]
